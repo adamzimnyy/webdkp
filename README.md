@@ -1,45 +1,303 @@
-# Overview
-WebDKP is a [website](https://www.webdkp.com) and addon for managing 
-DKP for World of Warcraft. It was created for the first version
-of WoW in 2006.
+# WebDKP
 
-This is the official repo, which has started to receive updates in
-2019 based on interest in WoW Classic.
+WebDKP is a [website](https://www.webdkp.com) and World of Warcraft addon for managing **DKP (Dragon Kill Points)** for guilds. It was created for the first version of WoW in 2006. This is the official repository, which has received updates since 2019 for WoW Classic.
 
 ## What is DKP?
-DKP, short for “Dragon Kills Points”, is a method of rewarding items
-to players in game based on their contribution. In general, users
-receive ‘DKP Points’ whenever they participate in raid or help the
-guild. They can then ‘spend’ these points when items drop during 
-raids to purchase them. In this way, players who consistently help
-the guild can fairly earn items.
 
-## What does WebDKP do?
-WebDKP helps manage your Guilds DKP and makes your life easier. It 
-has two parts: an in game Addon for awarding and viewing DKP, and 
-the site that allows you to share your DKP table online. The site
- and Addon are easy to use and can save hours of work.
+DKP is a method of rewarding items to players based on their contribution. Users earn DKP by participating in raids or helping the guild, then spend these points when items drop during raids. WebDKP has two parts: an **in-game addon** for awarding and viewing DKP, and the **website** for hosting and sharing your DKP table online.
 
-# Development Setup
-A pre-configured stack is provided as Docker images. It should
-start up a local version of the site using Apache, PHP, MySQL,
-and phpmyadmin. It will also prime your local database with
-some initial site data.
+---
 
-## Steps
-1. Install Docker ([Win/Mac](https://www.docker.com/products/docker-desktop)
-   or [Linux](https://docs.docker.com/install/linux/docker-ce/ubuntu/))
+## Table of Contents
 
-2. Start the server
-```shell
-docker-compose up
+- [Project Structure](#project-structure)
+- [Website Features](#website-features)
+- [Guild & Public Pages](#guild--public-pages)
+- [Admin / Control Center](#admin--control-center)
+- [Addon Features](#addon-features)
+- [Technical Stack](#technical-stack)
+- [Development Setup](#development-setup)
+- [Deployments](#deployments)
+
+---
+
+## Project Structure
+
 ```
-3. Add a WoW server to the database
-  * Open phpmyadmin at `http://localhost:8080/`
-  * View the table `webdkp_main > dkp_servers`
-  * Add your sever as a new table row
+webdkp/
+├── addon/WebDKP/          # WoW addon (Lua/XML)
+├── www/
+│   ├── config/            # Site config (database, etc.)
+│   ├── core/              # Framework (dispatcher, theme, security)
+│   └── site/
+│       ├── control/       # Page controllers (MVC-style)
+│       │   ├── dkp/       # Guild DKP pages & admin
+│       │   ├── admin/     # Site-wide control panel
+│       │   └── ...
+│       ├── lib/dkp/       # DKP domain logic (guilds, awards, tables, etc.)
+│       ├── themes/        # Layouts and templates
+│       └── webroot/       # Document root (.htaccess, index.php)
+├── docker/                # Docker images & init data
+└── docker-compose.yml     # Local dev stack
+```
 
-4. Visit `http://localhost` to see the site and register an account
+---
 
-# Deployments
-A GitHub action will automatically deploy the master branch when it is updated.
+## Website Features
+
+### Public / Unauthenticated
+
+- **Browse** – List servers and guilds that have DKP tables (`/Browse`).
+- **Server page** – List all guilds on a server (`/dkp/{ServerName}`).
+- **Guild DKP** – View a guild’s DKP table by server + guild name (`/dkp/{ServerName}/{GuildName}/`).
+- **Join** – Create an account and claim a guild (server + guild name + faction).
+- **Login / Logout** – Session-based authentication.
+- **Forgot password** – Request reset link; **Reset** – Set new password via email link.
+- **Addon download** – Download the WebDKP addon.
+- **Screenshots** – Addon/site screenshots.
+- **Support WebDKP** – Support/donation info.
+
+### URL Scheme for Guilds
+
+Guild pages use clean URLs:
+
+- Base: `/dkp/{ServerName}/{GuildName}/`
+- Examples:
+  - `/dkp/Stormscale/Totus+Solus/` – DKP table
+  - `.../Awards` – Point awards history
+  - `.../Loot` – Item/loot history
+  - `.../LootTable` – Loot table (item costs)
+  - `.../Admin` – Control center (requires login)
+
+Spaces in server/guild names are encoded as `+`.
+
+---
+
+## Guild & Public Pages
+
+All of these live under `/dkp/{ServerName}/{GuildName}/` and can be public or require login depending on action.
+
+### DKP Table (main view)
+
+- Current DKP standings: player, class, DKP, lifetime DKP.
+- **Multiple DKP tables** per guild – switch via dropdown (e.g. “Main”, “Alt”).
+- **Filter by class** (and optional DKP range).
+- **Sort** by DKP, name, etc.; **pagination**.
+- **Tiers** – Optional tier display (e.g. every 50 DKP = next tier) when enabled in settings.
+- **Lifetime DKP** – Optional column when enabled.
+
+### Awards
+
+- List of all DKP **awards** (reason, points, number of players, date).
+- Sort and pagination.
+- Link to award detail; officers with permission can edit/delete.
+
+### Loot (item history)
+
+- List of **item awards** (item, cost, recipient, date).
+- Uses item IDs for Wowhead-style links where available.
+- Sort and pagination.
+- Officers with permission can edit.
+
+### Loot Table
+
+- Guild-defined **loot tables** (item costs / values).
+- Multiple named loot tables per guild; select which to view.
+- Sections and entries (item name, cost, etc.) for use in-game and on site.
+
+### Player history
+
+- Per-player DKP **history** (awards and spends) at `/dkp/.../Player/{PlayerName}`.
+- Pagination and sort.
+
+### Remote DKP (syndication)
+
+- **Embeddable DKP** – JavaScript + CSS generated by the site so guilds can show their DKP table on their own website.
+- **Table data** – Fetched via JS (DKP, loot, or awards) for the selected table.
+- **Styles** – Built-in remote styles plus **custom CSS** per guild (Admin → Remote → Table Style).
+
+---
+
+## Admin / Control Center
+
+Under `/dkp/{ServerName}/{GuildName}/Admin/`. Only signed-in users with the right guild and permissions can access these.
+
+### Tasks
+
+- **Edit DKP Tables (Manage)**  
+  - View/edit current DKP table.  
+  - Add / remove DKP (with optional **zero-sum** recipients).  
+  - Edit player (name, guild, class, DKP).  
+  - Delete player from table.  
+  - Create awards (select players, reason, points, location, awarded-by; optional zero-sum).  
+  - Transfer award (move points between players).  
+  - Edit/delete existing awards (including zero-sum pairs).
+
+- **Upload Log File**  
+  - Upload the addon’s **log file** to apply awards and loot in bulk (parsed by `dkpUploader` / `lua2php`).  
+  - Respects zero-sum and other guild settings.
+
+- **Download Log File**  
+  - Download **WebDKP.lua** for the addon: contains DKP table, tables list, loot table, options, alts.  
+  - Authenticated via username/password (used by addon/sync tool).
+
+### Account settings
+
+- **Update User Account** – Email, username, password (with current password check).
+- **Update Guild** – Guild name, server, faction (if permitted).
+- **Officer Accounts** – Create/edit **secondary (officer) accounts** that share the same guild with **granular permissions** and optional **per-table** access.
+
+### Permissions (officer accounts)
+
+Permissions are stored in `dkp_permissions` and checked via `dkpUserPermissions`. Examples:
+
+- **Table:** `TableAddPlayer`, `TableDeletePlayer`, `TableEditPlayers`, `TableAddPoints`, `TableEditHistory`
+- **Tables:** `AllTableAccess` or access to specific table IDs
+- **Account/settings:** `ChangeSettings`, `EditGuild`, `EditOfficers`
+- **Features:** `TableUploadLog`, `LootTable`, `ManageDKPTables`, `ManageLootTable`
+- **Maintenance:** `BackupCreate`, `Repair`
+
+Admin (site-wide) users bypass guild/officer checks.
+
+### Settings
+
+- **Loot table** – Enable/disable; link to loot table management.
+- **Tiers** – Enable tiers and set **tier size** (e.g. 50 DKP per tier).
+- **Zero-sum** – Enable zero-sum DKP (spending by one player creates balancing “tax” awards for others).
+- **Lifetime DKP** – Show lifetime column.
+- **Combine alts** – Option to combine alt DKP with main.
+- **Sets** – Item sets (enable/disable, disabled set list).
+- **Remote style** – Which style to use for Remote DKP embed.
+
+### Create & delete tables
+
+- **DKP tables** – Create and delete DKP tables (e.g. “Main”, “Alts”).
+- **Loot table** – Create/edit/delete **loot tables** (sections and entries).
+
+### Maintenance
+
+- **Repairs** – Database/consistency repair utilities.
+- **Backups** – Create/restore backups of guild DKP data.
+
+### Remote DKP (admin)
+
+- **WebDKP on your site** – Instructions and embed code for Remote DKP.
+- **Table style** – Choose built-in style or **custom CSS** for the embedded table.
+
+### Player alts
+
+- **Player alts** – Link **alternate characters** to a main; used for combined DKP and display.
+
+---
+
+## Backend / Domain (lib/dkp)
+
+- **dkpGuild** – Guild (id, name, faction, server, claimed).
+- **dkpServer** – Server list (for Browse, Join, URL resolution).
+- **dkpUser** – Player in DKP system (name, class, guild, alts).
+- **dkpPointsTable / dkpPointsTableEntry** – Current DKP standings per table.
+- **dkpPointsHistoryTable / dkpPointsHistoryTableEntry** – Per-player award/spend history.
+- **dkpAward** – Single award (points, reason, date, foritem, zerosumauto, linked, etc.).
+- **dkpUpdater** – All mutations: add/remove DKP, zero-sum, delete awards, transfer, etc.
+- **dkpSettings** – Per-guild settings (tiers, zero-sum, loot table, lifetime, alts, remote style, Pro).
+- **dkpLuaGenerator** – Builds **WebDKP.lua** for addon download.
+- **dkpUploader** – Parses addon log (Lua) and applies awards/loot; uses **lua2php** parser.
+- **dkpLootTable / dkpLootTableSection / dkpLootTableEntry** – Loot table structure.
+- **dkpUserPermissions / dkpPermission** – Officer permissions and table access.
+- **dkpAccountUtil** – Account/guild updates (email, username, password, guild, officer accounts).
+- **dkpRemoteStyle / dkpCustomRemoteStyle** – Built-in and custom CSS for Remote DKP.
+
+---
+
+## Addon Features
+
+The addon lives in `addon/WebDKP/` (Interface 40300, version 3.6). It works with the website via **log file** (upload) and **WebDKP.lua** (download).
+
+### Core
+
+- **DKP table** – In-game view of current DKP (synced from site or from log).
+- **Awards** – Award DKP to raid/group (recorded in log).
+- **Bidding** – Bid frame for item distribution.
+- **Timed awards** – Timed DKP (e.g. per hour).
+- **Raid attendance** – Track who was in raid for awards.
+- **Standby** – Standby list.
+- **Sync** – Sync with website (download **WebDKP.lua** via credentials).
+
+### Whisper commands (WhisperDKP)
+
+Officers can be whispered for automated replies (whispers hidden to reduce spam):
+
+- `!help` – List commands
+- `!dkp` – Whisper back the requester’s DKP
+- `!list` – DKP of everyone in current group (optional class filter, e.g. `!list hunter`)
+- `!listall` – Removed in 2.9G (was causing disconnects)
+
+### Other addon modules
+
+- **Options** – Addon settings (saved per character).
+- **Help** – In-game help.
+- **Announcements** – Loot/bid announcements (item links in bid announcements).
+- **EPGP** – EP/GP style support.
+- **RaidInfo / CharRaidInfo** – Raid info frames.
+- **Ignored items** – Ignore list (e.g. Emblem of Valor, Emblem of Heroism).
+- **Synch** – Sync UI and logic.
+
+Saved variables include: `WebDKP_Log`, `WebDKP_DkpTable`, `WebDKP_Tables`, `WebDKP_Loot`, `WebDKP_Alts`, `WebDKP_WebOptions`, and per-character options/sync/raid data.
+
+---
+
+## Technical Stack
+
+- **Web:** PHP (PHP 8 in Docker), Apache, MySQL.
+- **Routing:** `index.php?url=...` with `.htaccess` rewrite rules; dispatcher maps URL to `control/*.php` and `page*` classes.
+- **Auth:** Session + cookies; password reset via email; optional PayPal IPN for Pro (account.php).
+- **Site-wide admin:** Control panel (`/admin`) with categories from database (Security: users, groups, permissions; Themes; Database, etc.).
+
+---
+
+## Development Setup
+
+A Docker-based stack runs the site locally with Apache, PHP 8, MySQL, and phpMyAdmin.
+
+### Prerequisites
+
+- Docker ([Windows/Mac](https://www.docker.com/products/docker-desktop) or [Linux](https://docs.docker.com/install/linux/docker-ce/ubuntu/)).
+
+### Steps
+
+1. **Start the stack**
+   ```bash
+   docker-compose up
+   ```
+2. **Add a WoW server** (required for guild URLs):
+   - Open phpMyAdmin at `http://localhost:8080/`
+   - Database: `webdkp_main` → table `dkp_servers`
+   - Insert a row for your server (e.g. server name).
+3. **Open the site** at `http://localhost` and register an account (Join) to claim a guild.
+
+Config (database host, name, user, password, timezone, site title) is in `www/config/config.php`. Docker uses `docker/volumes/data/mysql_init/` for initial SQL (e.g. `webdkp_main.sql`).
+
+---
+
+## Deployments
+
+A GitHub Action deploys the `master` branch when it is updated.
+
+---
+
+## Summary of All Features
+
+| Area | Feature |
+|------|--------|
+| **Public** | Browse servers/guilds, guild DKP/Awards/Loot/LootTable, server page, Join, Login, Forgot/Reset password, Addon download |
+| **Guild pages** | Multiple DKP tables, class filter, tiers, lifetime DKP, sort/pagination, player history |
+| **Admin** | Manage table (add/remove/edit DKP, players, awards; zero-sum; transfer), Upload log, Download WebDKP.lua |
+| **Admin** | Update account (email, username, password), Update guild, Officer accounts & permissions |
+| **Admin** | Settings (tiers, zero-sum, loot table, lifetime, alts, sets, remote style) |
+| **Admin** | Create/delete DKP tables, Loot table (sections/entries), Repairs, Backups |
+| **Admin** | Remote DKP embed, Custom table style (CSS) |
+| **Admin** | Player alts (link alts to main) |
+| **Addon** | DKP table, Awards, Bidding, Timed awards, Raid/Standby, Sync, Whisper commands (!dkp, !list, !help) |
+| **Site-wide** | Control panel (Security: users/groups/permissions, Themes, Database), PayPal IPN (Pro) |
+
+This README reflects the codebase as of the latest analysis. For the live site and addon usage, see [WebDKP.com](https://www.webdkp.com).
